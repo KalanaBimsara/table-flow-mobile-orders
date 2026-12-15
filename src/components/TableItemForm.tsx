@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { useFormContext } from 'react-hook-form';
 import { tableSizeOptions, colourOptions } from '@/types/order';
+import { isTwoFeetWideSize, K_SHAPE_LEG, K_SHAPE_LEG_COST, FRONT_PANEL_FIXING_CHARGE } from '@/lib/utils';
 
 interface TableItemFormProps {
   index: number;
@@ -39,6 +40,16 @@ const TableItemForm: React.FC<TableItemFormProps> = ({
   
   const watchWireHoles = form.watch(`tables.${index}.wireHoles`);
   const watchSize = form.watch(`tables.${index}.size`);
+  const watchLegShape = form.watch(`tables.${index}.legShape`);
+  const isTwoFeetWide = isTwoFeetWideSize(watchSize);
+
+  // K shaped legs only fit 2ft wide tables. If the size changes to a wider
+  // table, fall back to the standard O shape so the extra charge goes too.
+  useEffect(() => {
+    if (!isTwoFeetWide && watchLegShape === K_SHAPE_LEG) {
+      form.setValue(`tables.${index}.legShape`, 'O Shape', { shouldDirty: true });
+    }
+  }, [isTwoFeetWide, watchLegShape, index, form]);
   // Price has no FormField of its own, so surface its validation error here.
   const priceError = (form.formState.errors?.tables as any)?.[index]?.price?.message as string | undefined;
 
@@ -356,6 +367,14 @@ const TableItemForm: React.FC<TableItemFormProps> = ({
                         U shape legs
                       </label>
                     </div>
+                    {isTwoFeetWide && (
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value={K_SHAPE_LEG} id={`leg-shape-k-${index}`} />
+                        <label htmlFor={`leg-shape-k-${index}`} className="text-sm font-normal cursor-pointer">
+                          K shaped Legs (+ LKR {K_SHAPE_LEG_COST.toLocaleString()})
+                        </label>
+                      </div>
+                    )}
                   </RadioGroup>
                 </FormControl>
                 <FormMessage />
@@ -485,6 +504,9 @@ const TableItemForm: React.FC<TableItemFormProps> = ({
                 </FormItem>
               )}
             />
+            <p className="col-span-2 text-xs text-muted-foreground">
+              A front panel adds a fixing charge of LKR {FRONT_PANEL_FIXING_CHARGE.toLocaleString()} per table.
+            </p>
           </div>
         </CollapsibleContent>
       </Collapsible>

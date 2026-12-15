@@ -185,7 +185,7 @@ export type DonutSlice = { name: string; value: number; color: string };
 
 /** Share of a whole. Callers fold anything past seven slices into "Other". */
 export const DonutChart = ({
-  slices, theme, size = 220, animate = true, centerLabel, centerValue,
+  slices, theme, size = 220, animate = true, centerLabel, centerValue, valueLabel = 'Orders',
 }: {
   slices: DonutSlice[];
   theme: ChartTheme;
@@ -193,6 +193,7 @@ export const DonutChart = ({
   animate?: boolean;
   centerLabel: string;
   centerValue: string;
+  valueLabel?: string;
 }) => (
   <div className="relative mx-auto" style={{ width: size, height: size }}>
     <PieChart width={size} height={size}>
@@ -214,7 +215,15 @@ export const DonutChart = ({
           content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const p = payload[0].payload as DonutSlice;
-            return <TooltipBox theme={theme} title={p.name} rows={[{ name: 'Orders', value: p.value, color: p.color }]} />;
+            const total = slices.reduce((s, x) => s + x.value, 0);
+            return (
+              <TooltipBox
+                theme={theme}
+                title={p.name}
+                subtitle={`${total ? Math.round((p.value / total) * 100) : 0}% of ${valueLabel.toLowerCase()}`}
+                rows={[{ name: valueLabel, value: p.value, color: p.color }]}
+              />
+            );
           }}
         />
       )}
@@ -226,9 +235,155 @@ export const DonutChart = ({
   </div>
 );
 
-/** Top seven by orders, the rest folded into "Other", coloured in fixed slot order. */
-export const toDonutSlices = (rows: { name: string; orders: number }[], theme: ChartTheme): DonutSlice[] => {
-  const top = rows.slice(0, 7).map((r, i) => ({ name: r.name, value: r.orders, color: theme.series[i] }));
-  const rest = rows.slice(7).reduce((sum, r) => sum + r.orders, 0);
-  return rest > 0 ? [...top, { name: 'Other', value: rest, color: theme.other }] : top;
+/** Colour of a named entity, or null when it belongs in "Other". */
+export type ColourOf = (name: string) => string | null;
+
+/**
+ * Gives the first seven names (ranked by all-time orders) a fixed colour slot,
+ * so a sales person has the same colour in every chart and table.
+ */
+export const makeColourOf = (ranking: string[], theme: ChartTheme): ColourOf => {
+  const slot = new Map(ranking.slice(0, 7).map((name, i) => [name, theme.series[i]] as const));
+  return (name) => slot.get(name) ?? null;
+};
+
+/** Donut slices for one measure: coloured names individually, the rest folded into "Other". */
+export const toDonutSlices = (
+  rows: { name: string; orders: number; units?: number }[],
+  theme: ChartTheme,
+  measure: 'orders' | 'units',
+  colourOf: ColourOf,
+): DonutSlice[] => {
+  const value = (r: { orders: number; units?: number }) => (measure === 'units' ? r.units ?? 0 : r.orders);
+  const named: DonutSlice[] = [];
+  let rest = 0;
+  for (const r of rows) {
+    const color = colourOf(r.name);
+    if (color) named.push({ name: r.name, value: value(r), color });
+    else rest += value(r);
+  }
+  return rest > 0 ? [...named, { name: 'Other', value: rest, color: theme.other }] : named;
+};
+
+export type StackedDay = {
+  shortLabel: string;
+  label: string;
+  range: string;
+  isCurrent: boolean;
+  total: number;
+  bySeller: Record<string, number>;
+};
+
+/**
+ * Units per day stacked by sales person, with the day's total printed above
+ * each bar and the date under it.
+ */
+export const StackedUnitsChart = ({
+  days, colourOf, theme, height = 360, width, animate = true,
+}: {
+  days: StackedDay[];
+  colourOf: ColourOf;
+  theme: ChartTheme;
+  height?: number;
+  width?: number;
+  animate?: boolean;
+}) => {
+  // One series per coloured sales person who appears, then "Other".
+  const present = new Set(days.flatMap((d) => Object.keys(d.bySeller)));
+  const series: { key: string; name: string; color: string }[] = [];
+  const named = [...present].filter((n) => colourOf(n)).sort((a, b) => theme.series.indexOf(colourOf(a)!) - theme.series.indexOf(colourOf(b)!));
+  named.forEach((name, i) => series.push({ key: `s${i}`, name, color: colourOf(name)! }));
+  const hasOther = [...present].some((n) => !colourOf(n));
+  if (hasOther) series.push({ key: 'other', name: 'Other', color: theme.other });
+
+  const data = days.map((d) => {
+    const row: Record<string, unknown> = { ...d };
+    series.forEach((s) => { row[s.key] = 0; });
+    for (const [name, units] of Object.entries(d.bySeller)) {
+      const s = series.find((x) => x.name === name) ?? series.find((x) => x.key === 'other');
+      if (s) row[s.key] = (row[s.key] as number) + units;
+    }
+    // The topmost non-empty segment carries the total label.
+    row.__top = [...series].reverse().find((s) => (row[s.key] as number) > 0)?.key ?? null;
+    return row;
+  });
+
+  const totalLabel = (key: string) => (props: { x?: number; y?: number; width?: number; index?: number }) => {
+    const { x = 0, y = 0, width: w = 0, index = 0 } = props;
+    const row = data[index];
+    if (!row || row.__top !== key) return null;
+    return (
+      <text x={x + w / 2} y={y - 5} textAnchor="middle" fontSize={10} fontWeight={600} fill={theme.text}>
+        {row.total as number}
+      </text>
+    );
+  };
+
+  return (
+    <Frame width={width} height={height}>
+      <BarChart data={data} margin={{ left: -12, right: 8, top: 18, bottom: 4 }} barCategoryGap="18%">
+        <CartesianGrid vertical={false} stroke={theme.grid} />
+        <XAxis
+          dataKey="shortLabel"
+          interval={0}
+          tickLine={false}
+          axisLine={{ stroke: theme.grid }}
+          angle={-55}
+          textAnchor="end"
+          height={48}
+          tick={{ fill: theme.muted, fontSize: 10 }}
+        />
+        <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={44} tick={{ fill: theme.muted, fontSize: 11 }} />
+        {animate && (
+          <Tooltip
+            cursor={{ fill: theme.grid, fillOpacity: 0.6 }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const p = payload[0].payload as Record<string, unknown> & StackedDay;
+              return (
+                <TooltipBox
+                  theme={theme}
+                  title={`${p.label}${p.isCurrent ? ' (so far)' : ''} · ${p.total} units`}
+                  subtitle={p.range}
+                  rows={[...series].reverse()
+                    .filter((s) => (p[s.key] as number) > 0)
+                    .map((s) => ({ name: s.name, value: p[s.key] as number, color: s.color }))}
+                />
+              );
+            }}
+          />
+        )}
+        <Legend
+          iconType="square"
+          iconSize={10}
+          wrapperStyle={{ fontSize: 11, color: theme.muted, paddingTop: 4 }}
+          formatter={(value) => <span style={{ color: theme.muted }}>{value}</span>}
+        />
+        {series.map((s) => (
+          <Bar
+            key={s.key}
+            dataKey={s.key}
+            name={s.name}
+            stackId="units"
+            fill={s.color}
+            stroke={theme.surface}
+            strokeWidth={1}
+            isAnimationActive={animate}
+            maxBarSize={34}
+          >
+            <LabelList dataKey={s.key} content={totalLabel(s.key)} />
+          </Bar>
+        ))}
+      </BarChart>
+    </Frame>
+  );
+};
+
+/** Slices ranked by size with their share, for a legend beside a donut. */
+export const rankSlices = (slices: DonutSlice[]) => {
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  return [...slices]
+    .filter((s) => s.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .map((s) => ({ ...s, share: total ? Math.round((s.value / total) * 100) : 0 }));
 };

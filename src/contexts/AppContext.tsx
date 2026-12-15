@@ -328,7 +328,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const calculatedBasePrice = orderData.tables.reduce((sum, table) => 
         sum + (table.price * table.quantity), 0);
       const customizationCosts = orderData.tables.reduce((sum, table) => {
-        return sum + calculateTableAdditionalCosts(table.legSize, table.frontPanelSize, table.frontPanelLength) * table.quantity;
+        return sum + calculateTableAdditionalCosts(table.legSize, table.frontPanelSize, table.frontPanelLength, table.legShape) * table.quantity;
       }, 0);
       
       const finalTotalPrice = calculatedBasePrice + customizationCosts + (orderData.deliveryFee || 0) + (orderData.additionalCharges || 0);
@@ -503,7 +503,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const calculatedBasePrice = orderData.tables.reduce((sum, table) => 
         sum + (table.price * table.quantity), 0);
       const customizationCosts = orderData.tables.reduce((sum, table) => {
-        return sum + calculateTableAdditionalCosts(table.legSize, table.frontPanelSize, table.frontPanelLength) * table.quantity;
+        return sum + calculateTableAdditionalCosts(table.legSize, table.frontPanelSize, table.frontPanelLength, table.legShape) * table.quantity;
       }, 0);
       
       const finalTotalPrice = calculatedBasePrice + customizationCosts + (orderData.deliveryFee || 0) + (orderData.additionalCharges || 0);

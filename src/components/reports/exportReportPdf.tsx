@@ -1,14 +1,14 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  chartTheme, DonutChart, PeriodBarChart, RankedBarChart, toDonutSlices,
+  chartTheme, ColourOf, DonutChart, DonutSlice, makeColourOf, PeriodBarChart, RankedBarChart, rankSlices, StackedUnitsChart, toDonutSlices,
 } from '@/components/reports/ReportCharts';
 import {
   collapseBySize, fmt1, formatRs, formatRsShort, PERIOD_NAMES, statusLabel,
 } from '@/components/reports/reportLabels';
 import {
-  Backlog, daysBetween, formatHour, formatSlDate, formatSlDateTime, Granularity, OrderFacts, PeriodStats, PeriodTotals,
-  SL_OFFSET_MS, Slice, WindowAnalysis,
+  Backlog, DailyUnitsDay, daysBetween, formatHour, formatSlDate, formatSlDateTime, Granularity, OrderFacts, PeriodStats, PeriodTotals,
+  SL_OFFSET_MS, Slice, summariseDailyUnits, WindowAnalysis,
 } from '@/lib/orderReports';
 
 export type ReportPdfInput = {
@@ -20,6 +20,8 @@ export type ReportPdfInput = {
   totals: PeriodTotals;
   analysis: WindowAnalysis;
   backlogAll: Backlog;
+  sellerRanking: string[];
+  dailyUnits: DailyUnitsDay[];
   summary: { g: Granularity; current: PeriodStats; previous?: PeriodStats }[];
 };
 
@@ -96,35 +98,59 @@ const KpiGrid = ({ children }: { children: React.ReactNode }) => (
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>{children}</div>
 );
 
-const sliceRows = (rows: Slice[], total: number, swatches: boolean): GridRow[] =>
-  rows.map((r, i) => ({
+const pct = (part: number, whole: number) => `${whole ? Math.round((part / whole) * 100) : 0}%`;
+
+const sliceRows = (rows: Slice[], totalOrders: number, totalUnits: number, colourOf: ColourOf): GridRow[] =>
+  rows.map((r) => ({
     key: r.name,
     cells: [
       <span key="n">
-        {swatches && (
-          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 5, background: i < 7 ? theme.series[i] : theme.other }} />
-        )}
+        <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 5, background: colourOf(r.name) ?? theme.other }} />
         {r.name}
       </span>,
-      r.orders, `${total ? Math.round((r.orders / total) * 100) : 0}%`, r.units, formatRs(r.value),
+      r.orders, pct(r.orders, totalOrders), r.units, pct(r.units, totalUnits), formatRs(r.value),
       r.dispatchedUnits, r.remainingUnits, r.pendingOrders, r.completedOrders,
     ],
   }));
 
 const SLICE_COLS = (name: string): Col[] => [
-  { label: name, width: '1.6fr' },
-  { label: 'Orders', width: '42px', num: true },
-  { label: 'Share', width: '38px', num: true },
-  { label: 'Units', width: '38px', num: true },
-  { label: 'Value', width: '82px', num: true },
-  { label: 'Sent', width: '34px', num: true },
-  { label: 'To make', width: '44px', num: true },
-  { label: 'Pending', width: '44px', num: true },
-  { label: 'Done', width: '34px', num: true },
+  { label: name, width: '1.5fr' },
+  { label: 'Orders', width: '38px', num: true },
+  { label: 'Order share', width: '40px', num: true },
+  { label: 'Units', width: '34px', num: true },
+  { label: 'Unit share', width: '38px', num: true },
+  { label: 'Value', width: '78px', num: true },
+  { label: 'Sent', width: '30px', num: true },
+  { label: 'To make', width: '40px', num: true },
+  { label: 'Pending', width: '42px', num: true },
+  { label: 'Done', width: '30px', num: true },
 ];
 
+/** A donut for one measure with its ranking listed under it. */
+const PdfShareDonut = ({ title, slices, total, unitLabel }: { title: string; slices: DonutSlice[]; total: number; unitLabel: string }) => (
+  <div className="card" style={{ width: HALF }}>
+    <h3>{title}</h3>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+      <div style={{ flexShrink: 0 }}>
+        <DonutChart slices={slices} theme={theme} size={140} animate={false} centerValue={total.toLocaleString()} centerLabel={unitLabel} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {rankSlices(slices).map((s) => (
+          <div key={s.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 9.5, padding: '1.5px 0' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 5, background: s.color }} />
+              {s.name}
+            </span>
+            <span className="num"><b>{s.value}</b> <span className="muted">{s.share}%</span></span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
 const sliceFooter = (rows: Slice[]) => [
-  'Total', rows.reduce((s, r) => s + r.orders, 0), '', rows.reduce((s, r) => s + r.units, 0),
+  'Total', rows.reduce((s, r) => s + r.orders, 0), '', rows.reduce((s, r) => s + r.units, 0), '',
   formatRs(rows.reduce((s, r) => s + r.value, 0)), rows.reduce((s, r) => s + r.dispatchedUnits, 0),
   rows.reduce((s, r) => s + r.remainingUnits, 0), rows.reduce((s, r) => s + r.pendingOrders, 0),
   rows.reduce((s, r) => s + r.completedOrders, 0),
@@ -222,6 +248,8 @@ const ReportPdf = ({ d }: { d: ReportPdfInput }) => {
   const unit = PERIOD_NAMES[d.granularity].unit;
   const { analysis: a, totals } = d;
   const now = d.generatedAt;
+  const colourOf = makeColourOf(d.sellerRanking, theme);
+  const daily = summariseDailyUnits(d.dailyUnits);
 
   return (
     <div id="report-pdf">
@@ -347,20 +375,17 @@ const ReportPdf = ({ d }: { d: ReportPdfInput }) => {
         />
       </Section>
 
-      <Section title="Sales people" sub="Orders entered in the range by each sales person, and where those orders stand now.">
+      <Section
+        title="Sales people"
+        sub="Orders and units entered in the range by each sales person, and where those orders stand now. Each person has the same colour in both charts."
+      >
         {a.salesPeople.length === 0 ? <p className="muted">No orders in this range.</p> : (
           <>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
-              <DonutChart
-                slices={toDonutSlices(a.salesPeople, theme)}
-                theme={theme}
-                size={200}
-                animate={false}
-                centerValue={a.orders.length.toLocaleString()}
-                centerLabel="orders"
-              />
+            <div style={{ display: 'flex', gap: 16, marginBottom: 10 }}>
+              <PdfShareDonut title="Share of orders" slices={toDonutSlices(a.salesPeople, theme, 'orders', colourOf)} total={a.orders.length} unitLabel="orders" />
+              <PdfShareDonut title="Share of units" slices={toDonutSlices(a.salesPeople, theme, 'units', colourOf)} total={a.units} unitLabel="units" />
             </div>
-            <GridTable cols={SLICE_COLS('Sales person')} rows={sliceRows(a.salesPeople, a.orders.length, true)} footer={sliceFooter(a.salesPeople)} />
+            <GridTable cols={SLICE_COLS('Sales person')} rows={sliceRows(a.salesPeople, a.orders.length, a.units, colourOf)} footer={sliceFooter(a.salesPeople)} />
           </>
         )}
       </Section>
@@ -440,6 +465,13 @@ const ReportPdf = ({ d }: { d: ReportPdfInput }) => {
         avoid={false}
       >
         <OrdersTable orders={a.orders.slice(0, MAX_ORDER_ROWS)} now={now} />
+      </Section>
+
+      <Section
+        title="Units entered per day, last 30 days"
+        sub={`Each bar is one 5 PM to 5 PM day up to today, split by sales person; the number on top is the day's total. ${daily.total} units in 30 days, average ${fmt1(daily.average)} a day${daily.busiest ? `, busiest ${daily.busiest.label} with ${daily.busiest.total} units` : ''}. Always the last 30 days, whatever range is selected.`}
+      >
+        <StackedUnitsChart days={d.dailyUnits} colourOf={colourOf} theme={theme} width={PAGE_WIDTH} height={330} animate={false} />
       </Section>
 
       <p className="muted" style={{ fontSize: 9 }}>

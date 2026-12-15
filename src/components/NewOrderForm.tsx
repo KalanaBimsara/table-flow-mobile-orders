@@ -81,7 +81,7 @@ const tableItemSchema = z.object({
   price: z.number({ invalid_type_error: "Price is required" }).positive({ message: "Price is required and must be greater than 0" }),
   // Customization fields - all required
   legSize: z.enum(['1.5x1.5','2x2', '3x1.5'], { required_error: "Leg size is required" }),
-  legShape: z.enum(['O Shape', 'U shape'], { required_error: "Leg shape is required" }),
+  legShape: z.enum(['O Shape', 'U shape', 'K Shape'], { required_error: "Leg shape is required" }),
   legHeight: z.string().min(1, { message: "Leg height is required" }),
   wireHoles: z.enum(['no wire holes', 'normal', 'special'], { required_error: "Wire holes selection is required" }),
   wireHolesComment: z.string().optional(),

@@ -8,7 +8,7 @@ export type TableItem = {
   price: number,
   // Customization fields
   legSize?: '1.5x1.5' | '2x2' | '3x1.5',
-  legShape?: 'O Shape' | 'U shape',
+  legShape?: 'O Shape' | 'U shape' | 'K Shape',
   legHeight?: string,
   wireHoles?: 'no wire holes' | 'normal' | 'special',
   wireHolesComment?: string,

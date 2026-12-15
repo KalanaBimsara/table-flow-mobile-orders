@@ -13,12 +13,12 @@ import {
   Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  chartTheme, DonutChart, PeriodBarChart, RankedBarChart, SeriesDef, toDonutSlices, useIsDark,
+  chartTheme, ColourOf, DonutChart, DonutSlice, makeColourOf, PeriodBarChart, RankedBarChart, rankSlices, SeriesDef, StackedUnitsChart, toDonutSlices, useIsDark,
 } from '@/components/reports/ReportCharts';
 import {
-  analyseWindow, Backlog, buildBacklog, buildPeriods, buildPeriodStats, buildReportModel, DAY_MS, daysBetween,
+  analyseWindow, Backlog, buildBacklog, buildDailyUnitsBySeller, DailyUnitsDay, buildPeriods, buildPeriodStats, buildReportModel, DAY_MS, daysBetween,
   formatHour, formatSlDate, formatSlDateTime, fromSlInputValue, Granularity, OrderFacts, PeriodStats, periodStartOf,
-  presetWindow, ReportWindow, Slice, sumTotals, suggestGranularity, toSlInputValue,
+  presetWindow, rankSalesPeople, ReportWindow, Slice, summariseDailyUnits, sumTotals, suggestGranularity, toSlInputValue,
 } from '@/lib/orderReports';
 import { fetchReportData, ReportRawData } from '@/lib/reportData';
 import { exportReportPdf } from '@/components/reports/exportReportPdf';
@@ -203,6 +203,9 @@ const Reports: React.FC = () => {
   const totals = useMemo(() => sumTotals(periods), [periods]);
   const analysis = useMemo(() => (model && win ? analyseWindow(model, win) : null), [model, win]);
   const backlogAll = useMemo(() => (model ? buildBacklog(model.orders) : null), [model]);
+  const sellerRanking = useMemo(() => (model ? rankSalesPeople(model) : []), [model]);
+  const colourOf = useMemo(() => makeColourOf(sellerRanking, theme), [sellerRanking, theme]);
+  const dailyUnits = useMemo(() => (model ? buildDailyUnitsBySeller(model, loadedAt, 30) : []), [model, loadedAt]);
   const backlog: Backlog | null = backlogScope === 'all' ? backlogAll : analysis?.backlog ?? null;
 
   const windowLabel = win
@@ -270,6 +273,8 @@ const Reports: React.FC = () => {
         totals,
         analysis,
         backlogAll,
+        sellerRanking,
+        dailyUnits,
         summary: summary ?? [],
       });
     } catch (e) {
@@ -549,21 +554,42 @@ const Reports: React.FC = () => {
         <CardHeader>
           <CardTitle>Sales people</CardTitle>
           <CardDescription>
-            Orders entered in the range by each sales person (each user account enters as one sales person), and where
-            those orders stand now.
+            Orders and units entered in the range by each sales person (each user account enters as one sales person),
+            and where those orders stand now. Each person has the same colour in both charts.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-6">
           {!a ? <Skeleton className="h-[240px] w-full" /> : a.salesPeople.length === 0 ? <Empty /> : (
-            <div className="grid items-start gap-6 lg:grid-cols-[240px_1fr]">
-              <DonutChart
-                slices={toDonutSlices(a.salesPeople, theme)}
-                theme={theme}
-                centerValue={a.orders.length.toLocaleString()}
-                centerLabel="orders"
+            <>
+              <div className="grid gap-6 md:grid-cols-2">
+                <ShareDonut
+                  title="Share of orders"
+                  sub="How many orders each sales person entered."
+                  slices={toDonutSlices(a.salesPeople, theme, 'orders', colourOf)}
+                  theme={theme}
+                  total={a.orders.length}
+                  unitLabel="orders"
+                  valueLabel="Orders"
+                />
+                <ShareDonut
+                  title="Share of units"
+                  sub="How many units (tables) each sales person entered."
+                  slices={toDonutSlices(a.salesPeople, theme, 'units', colourOf)}
+                  theme={theme}
+                  total={a.units}
+                  unitLabel="units"
+                  valueLabel="Units"
+                />
+              </div>
+              <SliceTable
+                rows={a.salesPeople}
+                colourOf={colourOf}
+                otherColor={theme.other}
+                total={a.orders.length}
+                totalUnits={a.units}
+                nameLabel="Sales person"
               />
-              <SliceTable rows={a.salesPeople} colors={theme.series} otherColor={theme.other} total={a.orders.length} nameLabel="Sales person" />
-            </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -706,7 +732,7 @@ const Reports: React.FC = () => {
           </CardHeader>
           <CardContent>
             {!a ? <Skeleton className="h-[200px]" /> : a.deliveryTypes.length === 0 ? <Empty /> : (
-              <SliceTable rows={a.deliveryTypes} colors={theme.series} otherColor={theme.other} total={a.orders.length} nameLabel="Type" compact />
+              <SliceTable rows={a.deliveryTypes} colourOf={colourOf} otherColor={theme.other} total={a.orders.length} nameLabel="Type" compact />
             )}
           </CardContent>
         </Card>
@@ -800,6 +826,30 @@ const Reports: React.FC = () => {
         </CardContent>
       </Card>
 
+      {/* Last 30 days of units by sales person */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Units entered per day, last 30 days</CardTitle>
+          <CardDescription>
+            Each bar is one 5 PM to 5 PM day up to today, split by sales person. The number on top is that day's total
+            units. This chart always covers the last 30 days, whatever range is selected above.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {!model ? <Skeleton className="h-[360px] w-full" /> : (
+            <>
+              <DailyUnitsSummary days={dailyUnits} />
+              {/* 30 labelled bars need room; narrow screens scroll the chart sideways. */}
+              <div className="-mx-2 overflow-x-auto px-2">
+                <div className="min-w-[760px]">
+                  <StackedUnitsChart days={dailyUnits} colourOf={colourOf} theme={theme} />
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
       <p className="text-xs text-muted-foreground">
         Dispatched figures come from gate pass scans on the Dispatch &amp; Return page. When the same item is scanned
         more than once within 10 minutes it is counted once. Order value is the order total including delivery fee and
@@ -881,17 +931,86 @@ const OrderRow = ({ o }: { o: OrderFacts }) => (
   </TableRow>
 );
 
+/** One line of totals above the 30-day chart. */
+const DailyUnitsSummary = ({ days }: { days: DailyUnitsDay[] }) => {
+  const s = summariseDailyUnits(days);
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className="font-semibold text-foreground tabular-nums">{s.total.toLocaleString()}</span> units in 30 days
+      {' · '}average <span className="font-semibold text-foreground tabular-nums">{fmt1(s.average)}</span> a day
+      {' · '}orders on {s.activeDays} of 30 days
+      {s.busiest && <>{' · '}busiest {s.busiest.label} with <span className="font-semibold text-foreground tabular-nums">{s.busiest.total}</span> units</>}
+    </p>
+  );
+};
+
+/** A donut for one measure with its ranking listed beside it. */
+const ShareDonut = ({
+  title, sub, slices, theme, total, unitLabel, valueLabel,
+}: {
+  title: string;
+  sub: string;
+  slices: DonutSlice[];
+  theme: ReturnType<typeof chartTheme>;
+  total: number;
+  unitLabel: string;
+  valueLabel: string;
+}) => {
+  const ranked = rankSlices(slices);
+  return (
+    <div className="rounded-lg border p-4">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <p className="mb-3 text-xs text-muted-foreground">{sub}</p>
+      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+        <div className="shrink-0">
+          <DonutChart
+            slices={slices}
+            theme={theme}
+            size={190}
+            centerValue={total.toLocaleString()}
+            centerLabel={unitLabel}
+            valueLabel={valueLabel}
+          />
+        </div>
+        <ol className="w-full space-y-1.5 text-sm">
+          {ranked.map((s) => (
+            <li key={s.name} className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <Swatch color={s.color} />
+                <span className="truncate">{s.name}</span>
+              </span>
+              <span className="whitespace-nowrap tabular-nums">
+                <span className="font-medium">{s.value}</span>
+                <span className="ml-1.5 text-xs text-muted-foreground">{s.share}%</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+};
+
 const SliceTable = ({
-  rows, colors, otherColor, total, nameLabel, compact,
-}: { rows: Slice[]; colors: string[]; otherColor: string; total: number; nameLabel: string; compact?: boolean }) => (
+  rows, colourOf, otherColor, total, totalUnits, nameLabel, compact,
+}: {
+  rows: Slice[];
+  colourOf: ColourOf;
+  otherColor: string;
+  total: number;
+  totalUnits?: number;
+  nameLabel: string;
+  compact?: boolean;
+}) => (
   <div className="overflow-x-auto">
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>{nameLabel}</TableHead>
           <TableHead className="px-2 text-right">Orders</TableHead>
-          <TableHead className="hidden px-2 text-right sm:table-cell">Share</TableHead>
+          <TableHead className="hidden px-2 text-right sm:table-cell">{totalUnits !== undefined ? 'Order share' : 'Share'}</TableHead>
           <TableHead className="px-2 text-right">Units</TableHead>
+          {totalUnits !== undefined && <TableHead className="hidden px-2 text-right sm:table-cell">Unit share</TableHead>}
           <TableHead className="hidden px-2 text-right md:table-cell">Value</TableHead>
           <TableHead className="px-2 text-right">Sent</TableHead>
           <TableHead className="px-2 text-right">To make</TableHead>
@@ -900,11 +1019,11 @@ const SliceTable = ({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((r, i) => (
+        {rows.map((r) => (
           <TableRow key={r.name}>
             <TableCell>
               <span className="flex items-center gap-2 font-medium">
-                {!compact && <Swatch color={i < 7 ? colors[i] : otherColor} />}
+                {!compact && <Swatch color={colourOf(r.name) ?? otherColor} />}
                 {r.name}
               </span>
             </TableCell>
@@ -913,6 +1032,11 @@ const SliceTable = ({
               {total ? Math.round((r.orders / total) * 100) : 0}%
             </TableCell>
             <TableCell className="px-2 text-right tabular-nums">{r.units}</TableCell>
+            {totalUnits !== undefined && (
+              <TableCell className="hidden px-2 text-right tabular-nums text-muted-foreground sm:table-cell">
+                {totalUnits ? Math.round((r.units / totalUnits) * 100) : 0}%
+              </TableCell>
+            )}
             <TableCell className="hidden whitespace-nowrap px-2 text-right tabular-nums md:table-cell">{formatRs(r.value)}</TableCell>
             <TableCell className="px-2 text-right tabular-nums">{r.dispatchedUnits}</TableCell>
             <TableCell className="px-2 text-right tabular-nums">{r.remainingUnits}</TableCell>
@@ -927,6 +1051,7 @@ const SliceTable = ({
           <TableCell className="px-2 text-right font-semibold tabular-nums">{rows.reduce((s, r) => s + r.orders, 0)}</TableCell>
           <TableCell className="hidden sm:table-cell" />
           <TableCell className="px-2 text-right font-semibold tabular-nums">{rows.reduce((s, r) => s + r.units, 0)}</TableCell>
+          {totalUnits !== undefined && <TableCell className="hidden sm:table-cell" />}
           <TableCell className="hidden whitespace-nowrap px-2 text-right font-semibold tabular-nums md:table-cell">{formatRs(rows.reduce((s, r) => s + r.value, 0))}</TableCell>
           <TableCell className="px-2 text-right font-semibold tabular-nums">{rows.reduce((s, r) => s + r.dispatchedUnits, 0)}</TableCell>
           <TableCell className="px-2 text-right font-semibold tabular-nums">{rows.reduce((s, r) => s + r.remainingUnits, 0)}</TableCell>

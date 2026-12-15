@@ -404,6 +404,52 @@ export const suggestGranularity = (win: ReportWindow): Granularity => {
   return 'year';
 };
 
+/** Sales people ordered by all-time orders, so each keeps one colour slot whatever range is shown. */
+export const rankSalesPeople = (model: ReportModel): string[] => {
+  const counts = new Map<string, number>();
+  for (const o of model.orders) counts.set(o.salesPerson, (counts.get(o.salesPerson) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+};
+
+export type DailyUnitsDay = {
+  key: number;
+  shortLabel: string;
+  label: string;
+  range: string;
+  isCurrent: boolean;
+  total: number;
+  bySeller: Record<string, number>;
+};
+
+/**
+ * Units entered on each of the last `days` business days, today included,
+ * split by sales person. Fixed to today, whatever range the page shows.
+ */
+export const buildDailyUnitsBySeller = (model: ReportModel, nowMs: number, days = 30): DailyUnitsDay[] => {
+  const today = businessDayOf(nowMs);
+  const first = today - days + 1;
+  const rows: DailyUnitsDay[] = [];
+  for (let day = first; day <= today; day++) {
+    rows.push({ key: day, ...describe(day, 'day'), isCurrent: day === today, total: 0, bySeller: {} });
+  }
+  for (const o of model.orders) {
+    if (o.createdAt === null || o.createdAt > nowMs || o.units === 0) continue;
+    const day = businessDayOf(o.createdAt);
+    if (day < first || day > today) continue;
+    const row = rows[day - first];
+    row.total += o.units;
+    row.bySeller[o.salesPerson] = (row.bySeller[o.salesPerson] ?? 0) + o.units;
+  }
+  return rows;
+};
+
+export const summariseDailyUnits = (days: DailyUnitsDay[]) => {
+  const total = days.reduce((s, d) => s + d.total, 0);
+  const busiest = days.reduce<DailyUnitsDay | null>((best, d) => (d.total > (best?.total ?? 0) ? d : best), null);
+  const activeDays = days.filter((d) => d.total > 0).length;
+  return { total, average: days.length ? total / days.length : 0, busiest, activeDays };
+};
+
 // ---------------------------------------------------------------- breakdowns
 
 export type Slice = {
