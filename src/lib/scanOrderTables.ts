@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchOrderTablesByOrderIds } from '@/lib/fetchOrderTables';
+import { formatColourName } from '@/lib/utils';
 
 export interface OrderTableRow {
   id: string;
@@ -119,10 +120,6 @@ export async function fetchOrderDetailsForScans<T extends ScanLike>(scans: T[]):
 /** One line per order_tables row: "24x48 ×2\n24x60". */
 export const formatTableSizes = (rows: OrderTableRow[]) =>
   rows.map(r => (r.quantity > 1 ? `${r.size} ×${r.quantity}` : r.size)).join('\n');
-
-// Stored colour values are lower case with underscores (e.g. "ash_white" -> "Ash White").
-const formatColourName = (value: string) =>
-  value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 /** "Teak top, Black leg" (top / frame colours); a record with one colour shows just that colour. */
 export const formatItemColour = (row: OrderTableRow) => {

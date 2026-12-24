@@ -4,7 +4,7 @@ import { ReportItemRow, ReportOrderRow, ReportScanRow } from '@/lib/orderReports
 const PAGE_SIZE = 1000;
 
 /** Reads every page of a query so totals are never cut off at the 1000-row limit. */
-async function fetchAllPages<T>(
+export async function fetchAllPages<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
 ): Promise<T[]> {
   const rows: T[] = [];

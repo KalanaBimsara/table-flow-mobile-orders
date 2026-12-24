@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, ScanLine, FileSpreadsheet, Download, X } from 'lucide-react';
+import { Search, ScanLine, FileSpreadsheet, Download, Layers, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +21,7 @@ import {
   userNoteText,
   type OrderTableRow,
 } from '@/lib/scanOrderTables';
+import MaterialsReport from '@/components/production/MaterialsReport';
 import { buildOrderItemsSheet, type OrderSheetColumn } from '@/lib/orderItemsSheet';
 
 // The system is used in Sri Lanka (Asia/Colombo, UTC+5:30).
@@ -86,6 +87,7 @@ const Production = () => {
   const [scanTables, setScanTables] = useState<Map<string, OrderTableRow[]>>(new Map());
   const [salesPersons, setSalesPersons] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('production');
   const [searchQuery, setSearchQuery] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -352,8 +354,8 @@ const Production = () => {
     <div className="container py-6">
       <h1 className="text-2xl font-bold mb-6">Production Management</h1>
 
-      {/* Search + Filters */}
-      <Card className="p-4 mb-6 space-y-3">
+      {/* Search + Filters: for the scan lists only, the materials report covers all pending orders */}
+      <Card className={cn('p-4 mb-6 space-y-3', activeTab === 'materials' && 'hidden')}>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -417,8 +419,8 @@ const Production = () => {
       </Card>
 
       <Card className="p-6">
-        <Tabs defaultValue="production" className="w-full">
-          <TabsList className="mb-4 w-full justify-start">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="mb-4 h-auto w-full flex-wrap justify-start">
             {(Object.keys(SCAN_TABS) as ScanTabKey[]).map(tab => {
               const theme = SCAN_TABS[tab];
               return (
@@ -428,6 +430,13 @@ const Production = () => {
                 </TabsTrigger>
               );
             })}
+            <TabsTrigger
+              value="materials"
+              className="flex-1 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              <Layers className="mr-2 h-4 w-4" />
+              Materials Needed
+            </TabsTrigger>
           </TabsList>
 
           {(Object.keys(SCAN_TABS) as ScanTabKey[]).map(tab => (
@@ -441,6 +450,9 @@ const Production = () => {
               {renderScanTable(tab)}
             </TabsContent>
           ))}
+          <TabsContent value="materials">
+            <MaterialsReport />
+          </TabsContent>
         </Tabs>
       </Card>
     </div>

@@ -5,6 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Stored colour values are lower case with underscores (e.g. "ash_white" -> "Ash White").
+export const formatColourName = (value: string) =>
+  value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
 // Calculate additional cost for leg size
 export function calculateLegSizeCost(legSize?: string): number {
   if (legSize === '2x2') {
