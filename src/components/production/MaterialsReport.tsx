@@ -12,7 +12,7 @@ import {
 import { formatSlDateTime } from '@/lib/orderReports';
 import { fetchAllPages } from '@/lib/reportData';
 
-const RULE_TEXT = `Pending orders only. Each table is counted as ${SIDE_BARS_PER_TABLE} side bars, ${LEGS_PER_TABLE} legs and 1 top, L-shaped tables included.`;
+const RULE_TEXT = `Pending orders only. Each table is counted as ${SIDE_BARS_PER_TABLE} side bars, ${LEGS_PER_TABLE} legs and 1 top, L-shaped tables included. Side bars and legs are counted as single pieces, not pairs.`;
 
 const fetchPendingItems = () =>
   fetchAllPages<MaterialItemRow>((from, to) =>
@@ -28,8 +28,8 @@ const sectionsOf = (report: Report) => [report.bars, report.legs, report.tops];
 const summaryOf = (report: Report): [string, number][] => [
   ['Pending orders', report.orders],
   ['Tables', report.tables],
-  ['Side bars', report.bars.total],
-  ...report.legShapes.map(({ shape, pieces }): [string, number] => [`${shape} legs`, pieces]),
+  ['Side bars (pieces)', report.bars.total],
+  ...report.legShapes.map(({ shape, pieces }): [string, number] => [`${shape} legs (pieces)`, pieces]),
   ['Table tops', report.tops.total],
 ];
 

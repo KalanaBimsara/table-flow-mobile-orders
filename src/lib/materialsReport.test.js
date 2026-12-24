@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildMaterialsReport, formatBarLength, parseTableSize } from './materialsReport';
+import { buildMaterialsReport, formatInches, parseTableSize } from './materialsReport';
 
 const item = (over) => ({
   order_id: 'a', size: '24x48', quantity: 1, colour: 'teak', top_colour: 'teak', frame_colour: 'black',
@@ -11,12 +11,12 @@ describe('materials for pending orders', () => {
     const r = buildMaterialsReport([item({ quantity: 3 })]);
     expect(r.tables).toBe(3);
     expect(r.bars.rows).toEqual([{ labels: ['24x48', '48" (4ft)'], counts: { Black: 6 }, total: 6 }]);
-    expect(r.legs.rows).toEqual([{ labels: ['24x48', 'O Shape', '1.5x1.5', '30'], counts: { Black: 6 }, total: 6 }]);
+    expect(r.legs.rows).toEqual([{ labels: ['24" (2ft)', 'O Shape', '1.5x1.5', '30'], counts: { Black: 6 }, total: 6 }]);
     expect(r.tops.rows).toEqual([{ labels: ['24x48'], counts: { Teak: 3 }, total: 3 }]);
     expect(r.legShapes).toContainEqual({ shape: 'U Shape', pieces: 0 });
   });
 
-  test('splits legs by shape and colour within a size', () => {
+  test('splits legs by shape and colour within a width', () => {
     const r = buildMaterialsReport([
       item({}), item({ frame_colour: 'white' }), item({ leg_shape: 'K Shape', quantity: 2 }), item({ leg_shape: 'U shape' }),
     ]);
@@ -25,6 +25,14 @@ describe('materials for pending orders', () => {
     ]);
     expect(r.legShapes.map(s => s.pieces)).toEqual([4, 4, 2]);
     expect(r.bars.rows).toHaveLength(1);
+  });
+
+  test('tables of the same width share a leg whatever their length', () => {
+    const r = buildMaterialsReport([
+      item({ size: '36x60' }), item({ size: 'DL (60x36)' }), item({ size: '24x32' }), item({ size: '24x96', quantity: 2 }), item({ size: 'L-A' }),
+    ]);
+    expect(r.legs.rows.map(x => [x.labels[0], x.total])).toEqual([['24" (2ft)', 6], ['36" (3ft)', 4], ['L-A', 2]]);
+    expect(r.bars.rows).toHaveLength(5);
   });
 
   test('keeps non-standard leg sizes on their own row', () => {
@@ -41,7 +49,7 @@ describe('materials for pending orders', () => {
     expect(parseTableSize('Bench 4ft x 1ft').length).toBe(48);
     expect(parseTableSize('2.5x6').label).toBe('30x72');
     expect(parseTableSize('L-A').length).toBe(null);
-    expect(formatBarLength(47)).toBe('47"');
+    expect(formatInches(47)).toBe('47"');
   });
 
   test('separates reversed L-shaped tops and puts L sizes last', () => {

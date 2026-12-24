@@ -65,8 +65,8 @@ export function parseTableSize(raw: string): ParsedSize {
   return { label: isPlain ? `${short}x${long}` : label, width: short, length: long };
 }
 
-/** 48 -> `48" (4ft)`; lengths that are not whole or half feet stay in inches. */
-export const formatBarLength = (inches: number | null) =>
+/** 48 -> `48" (4ft)`; measures that are not whole or half feet stay in inches. */
+export const formatInches = (inches: number | null) =>
   inches === null ? '—' : inches % 6 === 0 ? `${inches}" (${inches / 12}ft)` : `${inches}"`;
 
 const colourName = (...values: (string | null)[]) => {
@@ -150,13 +150,16 @@ export function buildMaterialsReport(items: readonly MaterialItemRow[]): Materia
 
     bars.push({
       size,
-      labels: [size.label, formatBarLength(size.length)],
+      labels: [size.label, formatInches(size.length)],
       colour: frame,
       pieces: quantity * SIDE_BARS_PER_TABLE,
     });
+    // Legs depend on the table's width, not its length: every 2ft wide table takes
+    // the same leg. L-shaped tables have no stored width, so they keep their own row.
+    const measured = size.length !== null;
     legs.push({
-      size,
-      labels: [size.label, shape, item.leg_size?.trim() || NOT_SET, item.leg_height?.trim() || NOT_SET],
+      size: measured ? { ...size, length: 0 } : size,
+      labels: [measured ? formatInches(size.width) : size.label, shape, item.leg_size?.trim() || NOT_SET, item.leg_height?.trim() || NOT_SET],
       colour: frame,
       pieces: legPieces,
     });
@@ -172,8 +175,8 @@ export function buildMaterialsReport(items: readonly MaterialItemRow[]): Materia
   return {
     orders: orderIds.size,
     tables,
-    bars: buildSection('bars', 'Side Bars', ['Table Size', 'Bar Length'], bars),
-    legs: buildSection('legs', 'Legs', ['Table Size', 'Leg Shape', 'Leg Size', 'Leg Height'], legs),
+    bars: buildSection('bars', 'Side Bars (single pieces)', ['Table Size', 'Bar Length'], bars),
+    legs: buildSection('legs', 'Legs (single pieces)', ['Table Width', 'Leg Shape', 'Leg Size', 'Leg Height'], legs),
     tops: buildSection('tops', 'Table Tops', ['Table Size'], tops),
     legShapes: [...shapes].map(([shape, pieces]) => ({ shape, pieces })).sort((a, b) => b.pieces - a.pieces),
   };
