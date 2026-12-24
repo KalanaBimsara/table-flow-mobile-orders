@@ -245,13 +245,19 @@ const OrderCard: React.FC<OrderCardProps> = ({
                     </div>
                     
                     {/* Customization details */}
-                    {(table.legSize || table.legHeight || table.wireHoles) && (
+                    {(table.legSize || table.legShape || table.legHeight || table.wireHoles) && (
                       <div className="mt-3 pt-2 border-t border-border">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs md:text-sm">
                           {table.legSize && (
                             <div className="text-muted-foreground">
                               <span>Leg Size: </span>
                               <span className="font-medium text-foreground">{table.legSize}</span>
+                            </div>
+                          )}
+                          {table.legShape && (
+                            <div className="text-muted-foreground">
+                              <span>Leg Shape: </span>
+                              <span className="font-medium text-foreground">{table.legShape}</span>
                             </div>
                           )}
                           {table.legHeight && (

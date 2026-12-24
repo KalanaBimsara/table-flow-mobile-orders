@@ -339,6 +339,7 @@ export function OrderList() {
           frameColour: t.frame_colour || t.colour,
           quantity: t.quantity,
           price: t.price,
+          legShape: t.leg_shape || undefined,
         })) || [{
           id: order.id,
           size: order.table_size,
@@ -411,6 +412,7 @@ export function OrderList() {
           frameColour: t.frame_colour || t.colour,
           quantity: t.quantity,
           price: t.price,
+          legShape: t.leg_shape || undefined,
         })) || [{
           id: order.id,
           size: order.table_size,
@@ -482,6 +484,7 @@ export function OrderList() {
           frameColour: t.frame_colour || t.colour,
           quantity: t.quantity,
           price: t.price,
+          legShape: t.leg_shape || undefined,
         })) || [{
           id: order.id,
           size: order.table_size,

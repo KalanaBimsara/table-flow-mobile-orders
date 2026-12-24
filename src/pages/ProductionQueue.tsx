@@ -57,6 +57,7 @@ const ProductionQueue = () => {
             quantity: table.quantity,
             price: Number(table.price),
             legSize: (table as any).leg_size,
+            legShape: (table as any).leg_shape,
             legHeight: (table as any).leg_height,
             wireHoles: (table as any).wire_holes,
             wireHolesComment: (table as any).wire_holes_comment
@@ -242,7 +243,7 @@ const ProductionQueue = () => {
                         </div>
                         
                         {/* Customization Details */}
-                        {(table.legSize || table.legHeight || table.wireHoles) && (
+                        {(table.legSize || table.legShape || table.legHeight || table.wireHoles) && (
                           <div className="mt-4 pt-3 border-t">
                             <p className="text-xs text-muted-foreground mb-2 font-medium">🔧 Customization:</p>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
@@ -250,6 +251,12 @@ const ProductionQueue = () => {
                                 <div>
                                   <span className="text-muted-foreground">Leg Size:</span>
                                   <span className="ml-1 font-medium">{table.legSize}</span>
+                                </div>
+                              )}
+                              {table.legShape && (
+                                <div>
+                                  <span className="text-muted-foreground">Leg Shape:</span>
+                                  <span className="ml-1 font-medium">{table.legShape}</span>
                                 </div>
                               )}
                               {table.legHeight && (
