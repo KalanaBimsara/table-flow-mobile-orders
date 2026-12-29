@@ -13,7 +13,6 @@ type AuthContextType = {
   canViewAllOrders: boolean;
   permissionsLoaded: boolean;
   loading: boolean;
-  signUp: (email: string, password: string, firstName: string, lastName: string, role: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -31,7 +30,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const isSigningUp = useRef(false);
   const permissionsUserId = useRef<string | null>(null);
   const permissionsRequest = useRef(0);
 
@@ -105,14 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       async (event, session) => {
         applySession(session);
         
-        if (event === 'SIGNED_IN') {
-          // Only show toast if not coming from signup (to avoid duplicate notification)
-          // Removed successfully signed in notification as per request
-          // Reset the flag after a short delay
-          setTimeout(() => {
-            isSigningUp.current = false;
-          }, 1000);
-        } else if (event === 'SIGNED_OUT') {
+        if (event === 'SIGNED_OUT') {
           toast.success('Successfully signed out');
           setUserRole(null);
         }
@@ -132,47 +123,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.clearInterval(refreshTimer);
     };
   }, []);
-
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, role: string) => {
-    try {
-      // Ensure the role matches the enum values exactly
-      if (!['customer', 'delivery', 'admin', 'manager'].includes(role)) {
-        throw new Error("Invalid role. Must be one of: customer, delivery, admin, manager");
-      }
-
-      // Set flag to suppress duplicate SIGNED_IN notification
-      isSigningUp.current = true;
-
-      const { error } = await supabase.auth.signUp({ 
-        email, 
-        password,
-        options: {
-          data: {
-            first_name: firstName,
-            last_name: lastName,
-            role: role
-          }
-        }
-      });
-      
-      if (error) {
-        isSigningUp.current = false; // Reset on error
-        throw error;
-      }
-      
-      // Only show registration toast - if user is auto-signed in, we won't show SIGNED_IN toast
-      toast.success('Registration successful! Please check your email for verification.');
-      navigate('/auth');
-      
-      // Reset flag after showing the registration message
-      setTimeout(() => {
-        isSigningUp.current = false;
-      }, 1000);
-    } catch (error: any) {
-      toast.error(error.message || 'An error occurred during sign up');
-      throw error;
-    }
-  };
 
   const signIn = async (email: string, password: string) => {
     try {
@@ -205,7 +155,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         canViewAllOrders,
         permissionsLoaded,
         loading,
-        signUp,
         signIn,
         signOut
       }}

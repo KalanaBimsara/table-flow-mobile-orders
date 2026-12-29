@@ -8,6 +8,7 @@ import { Shield, UserPlus, ArrowLeft, User, Mail, KeyRound, Users } from 'lucide
 import { useForm } from 'react-hook-form';
 import { useSuperAdminAuth } from '@/contexts/SuperAdminAuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { assignUserRole } from '@/lib/assignUserRole';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -80,21 +81,14 @@ const UserCreationPortal = () => {
       }
 
       if (authData.user) {
-        // Create or update the user profile with the specified role
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .upsert({
-            id: authData.user.id,
-            name: `${data.firstName} ${data.lastName}`,
-            role: data.role
-          });
-
-        if (profileError) {
-          console.error('Error creating profile:', profileError);
-          toast.error('User created but profile setup failed');
-        } else {
+        // The sign-up creates the profile as a customer; set the chosen role now.
+        try {
+          await assignUserRole(authData.user.id, data.role);
           toast.success(`User created successfully with role: ${data.role}`);
           form.reset();
+        } catch (roleError) {
+          console.error('Error setting user role:', roleError);
+          toast.error('User created as a customer, but setting the role failed. Set it under System Users.');
         }
       }
 
