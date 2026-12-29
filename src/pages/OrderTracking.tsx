@@ -10,23 +10,27 @@ import { toast } from 'sonner';
 import { format, differenceInDays, differenceInHours, differenceInMinutes } from 'date-fns';
 import { Progress } from '@/components/ui/progress';
 
+// What the public get_order_tracking function returns. It leaves out the address and
+// phone numbers and shortens the name, because anyone can look up any order number.
 interface OrderDetails {
-  id: string;
   order_form_number: string;
   customer_name: string;
-  contact_number: string;
-  address: string;
   status: string;
   delivery_date: string | null;
   price: number;
-  quantity: number;
   created_at: string;
-  tables: {
+  items: {
     size: string;
     colour: string;
     quantity: number;
     price: number;
   }[];
+  queue: {
+    position: number;
+    total: number;
+    units_ahead: number;
+    total_units: number;
+  } | null;
 }
 
 const OrderTracking: React.FC = () => {
@@ -49,13 +53,13 @@ const OrderTracking: React.FC = () => {
 
     setLoading(true);
     try {
-      const { data: orderData, error: orderError } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('order_form_number', searchValue.trim())
-        .maybeSingle();
+      const { data, error } = await supabase.rpc('get_order_tracking', {
+        p_order_form_number: searchValue.trim(),
+      });
 
-      if (orderError) throw orderError;
+      if (error) throw error;
+
+      const orderData = data as unknown as OrderDetails | null;
 
       if (!orderData) {
         toast.error('Order not found');
@@ -65,19 +69,18 @@ const OrderTracking: React.FC = () => {
         return;
       }
 
-      const { data: tablesData } = await supabase
-        .from('order_tables')
-        .select('size, colour, quantity, price')
-        .eq('order_id', orderData.id);
+      setOrder(orderData);
 
-      setOrder({
-        ...orderData,
-        tables: tablesData || []
-      });
+      // Queue position and estimated delivery date, for pending orders only
+      if (orderData.queue) {
+        const { position, total, units_ahead, total_units } = orderData.queue;
+        setQueuePosition({ position, total, unitsAhead: units_ahead, totalUnits: total_units });
 
-      // Calculate estimated delivery date and queue position for pending orders
-      if (orderData.status === 'pending') {
-        await calculateEstimatedDelivery(orderData.created_at, orderData.id);
+        // The factory makes about 30 units a day
+        const estimatedDate = new Date();
+        estimatedDate.setHours(0, 0, 0, 0);
+        estimatedDate.setDate(estimatedDate.getDate() + Math.ceil(units_ahead / 30));
+        setEstimatedDeliveryDate(estimatedDate);
       } else {
         setEstimatedDeliveryDate(null);
         setQueuePosition(null);
@@ -89,86 +92,6 @@ const OrderTracking: React.FC = () => {
       toast.error('Failed to fetch order details');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const calculateEstimatedDelivery = async (orderCreatedAt: string, orderId: string) => {
-    try {
-      // Fetch all pending orders
-      const { data: allPendingOrders, error: allError } = await supabase
-        .from('orders')
-        .select('id, quantity, created_at')
-        .eq('status', 'pending')
-        .order('created_at', { ascending: true });
-
-      if (allError) throw allError;
-
-      // Fetch pending orders created before or at the same time as this order
-      const { data: pendingOrdersAhead, error } = await supabase
-        .from('orders')
-        .select('id, quantity, created_at')
-        .eq('status', 'pending')
-        .lte('created_at', orderCreatedAt);
-
-      if (error) throw error;
-
-      // Calculate total units from all pending orders and units ahead
-      let unitsAhead = 0;
-      let totalUnitsInQueue = 0;
-      let position = 0;
-
-      if (allPendingOrders) {
-        for (let i = 0; i < allPendingOrders.length; i++) {
-          const pendingOrder = allPendingOrders[i];
-          const { data: orderTables } = await supabase
-            .from('order_tables')
-            .select('quantity')
-            .eq('order_id', pendingOrder.id);
-
-          const orderUnits = orderTables ? orderTables.reduce((sum, table) => sum + table.quantity, 0) : 0;
-          totalUnitsInQueue += orderUnits;
-
-          if (pendingOrder.id === orderId) {
-            position = i + 1;
-          }
-        }
-      }
-
-      if (pendingOrdersAhead) {
-        for (const pendingOrder of pendingOrdersAhead) {
-          const { data: orderTables } = await supabase
-            .from('order_tables')
-            .select('quantity')
-            .eq('order_id', pendingOrder.id);
-
-          if (orderTables) {
-            unitsAhead += orderTables.reduce((sum, table) => sum + table.quantity, 0);
-          }
-        }
-      }
-
-      // Set queue position
-      setQueuePosition({
-        position,
-        total: allPendingOrders?.length || 0,
-        unitsAhead,
-        totalUnits: totalUnitsInQueue
-      });
-
-      // Calculate days: divide by 30 and round up
-      const daysToAdd = Math.ceil(unitsAhead / 30);
-      
-      // Add days to today's date
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const estimatedDate = new Date(today);
-      estimatedDate.setDate(estimatedDate.getDate() + daysToAdd);
-      
-      setEstimatedDeliveryDate(estimatedDate);
-    } catch (error) {
-      console.error('Error calculating estimated delivery:', error);
-      setEstimatedDeliveryDate(null);
-      setQueuePosition(null);
     }
   };
 
@@ -421,7 +344,7 @@ const OrderTracking: React.FC = () => {
               <div>
                 <h3 className="font-semibold mb-3">Order Items</h3>
                 <div className="space-y-2">
-                  {order.tables.map((table, index) => (
+                  {order.items.map((table, index) => (
                     <div key={index} className="flex justify-between items-center p-3 bg-muted/50 rounded-lg">
                       <div>
                         <p className="font-medium">{table.size}</p>

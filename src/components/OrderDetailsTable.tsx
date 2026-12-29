@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { format } from 'date-fns';
 import { ChevronDown, Filter, Package, Calendar, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchSuperAdminOrderUnits, superAdminOrders } from '@/lib/superAdminOrders';
 import { toast } from 'sonner';
 
 type OrderDetail = {
@@ -59,23 +60,17 @@ const OrderDetailsTable = ({ orders: initialOrders, loading }: OrderDetailsTable
 
   // Fetch orders with total items count
   const fetchOrdersWithItems = async (ordersList: OrderDetail[]): Promise<OrderWithTables[]> => {
-    const ordersWithItems: OrderWithTables[] = [];
-    
-    for (const order of ordersList) {
-      const { data: tables } = await supabase
-        .from('order_tables')
-        .select('quantity')
-        .eq('order_id', order.id);
-      
-      const totalItems = tables?.reduce((sum, t) => sum + (t.quantity || 0), 0) || order.quantity || 1;
-      
-      ordersWithItems.push({
-        ...order,
-        total_items: totalItems
-      });
+    let units = new Map<string, number>();
+    try {
+      units = await fetchSuperAdminOrderUnits(ordersList.map(order => order.id));
+    } catch (error) {
+      console.error('Error fetching order units:', error);
     }
-    
-    return ordersWithItems;
+
+    return ordersList.map(order => ({
+      ...order,
+      total_items: units.get(order.id) || order.quantity || 1
+    }));
   };
 
   useEffect(() => {
@@ -95,9 +90,7 @@ const OrderDetailsTable = ({ orders: initialOrders, loading }: OrderDetailsTable
     
     // Fetch more orders from database
     const offset = allOrders.length;
-    const { data: moreOrders } = await supabase
-      .from('orders')
-      .select('*')
+    const { data: moreOrders } = await superAdminOrders()
       .order('created_at', { ascending: false })
       .range(offset, offset + ITEMS_PER_PAGE - 1);
     
@@ -119,9 +112,7 @@ const OrderDetailsTable = ({ orders: initialOrders, loading }: OrderDetailsTable
     
     setLoadingMore(true);
     
-    const { data: filteredOrders } = await supabase
-      .from('orders')
-      .select('*')
+    const { data: filteredOrders } = await superAdminOrders()
       .gte('created_at', startDate + 'T00:00:00')
       .lte('created_at', endDate + 'T23:59:59')
       .order('created_at', { ascending: false });

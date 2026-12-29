@@ -7,6 +7,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, LineCh
 import { Shield, Users, Package, TrendingUp, DollarSign, LogOut, RefreshCw, Calendar, CalendarDays, Clock, UserCog, UserPlus, Filter } from 'lucide-react';
 import { useSuperAdminAuth } from '@/contexts/SuperAdminAuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { superAdminOrders } from '@/lib/superAdminOrders';
 import { Navigate, useNavigate } from 'react-router-dom';
 import OrderDetailsTable from '@/components/OrderDetailsTable';
 import UserManagement from '@/components/UserManagement';
@@ -106,9 +107,7 @@ const SuperAdminDashboard = () => {
       
       console.log('Fetching today\'s orders for date:', today);
       
-      const { data: todayOrders, error: todayError } = await supabase
-        .from('orders')
-        .select('*')
+      const { data: todayOrders, error: todayError } = await superAdminOrders()
         .gte('created_at', today + 'T00:00:00')
         .lt('created_at', today + 'T23:59:59');
 
@@ -130,9 +129,7 @@ const SuperAdminDashboard = () => {
       };
 
       // Get recent orders (last 20)
-      const { data: recentOrders, error: recentError } = await supabase
-        .from('orders')
-        .select('*')
+      const { data: recentOrders, error: recentError } = await superAdminOrders()
         .order('created_at', { ascending: false })
         .limit(20);
 
@@ -149,9 +146,7 @@ const SuperAdminDashboard = () => {
         date.setDate(date.getDate() - i);
         const dateStr = date.toISOString().split('T')[0];
         
-        const { data: dayOrders, error: dayError } = await supabase
-          .from('orders')
-          .select('*')
+        const { data: dayOrders, error: dayError } = await superAdminOrders()
           .gte('created_at', dateStr + 'T00:00:00')
           .lt('created_at', dateStr + 'T23:59:59');
         
@@ -189,9 +184,7 @@ const SuperAdminDashboard = () => {
         
         console.log(`Fetching orders for month ${monthStr} between ${startDate} and ${endDate}`);
         
-        const { data: monthOrders, error: monthError } = await supabase
-          .from('orders')
-          .select('*')
+        const { data: monthOrders, error: monthError } = await superAdminOrders()
           .gte('created_at', startDate)
           .lt('created_at', endDate);
         
@@ -218,9 +211,7 @@ const SuperAdminDashboard = () => {
       console.log('Month data:', monthData);
 
       // Get overall stats
-      const { data: allOrders, error: allOrdersError } = await supabase
-        .from('orders')
-        .select('*');
+      const { data: allOrders, error: allOrdersError } = await superAdminOrders();
 
       if (allOrdersError) {
         console.error('Error fetching all orders:', allOrdersError);
