@@ -705,7 +705,7 @@ const SuperAdminDashboard = () => {
                     </div>
                     <div className="p-3 bg-amber-50 dark:bg-amber-900/30 rounded-lg">
                       <p className="text-sm text-amber-700 dark:text-amber-300">
-                        <strong>Note:</strong> New users will receive an email verification link. They can log in at the main login page.
+                        <strong>Note:</strong> New users can log in right away at the main login page with the email and password you set here. No email is sent to them.
                       </p>
                     </div>
                   </CardContent>

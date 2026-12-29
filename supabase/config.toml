@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.super-admin-change-password]
 verify_jwt = false
 
+[functions.super-admin-create-user]
+verify_jwt = false
+
 [functions.super-admin-delete-user]
 verify_jwt = false
 

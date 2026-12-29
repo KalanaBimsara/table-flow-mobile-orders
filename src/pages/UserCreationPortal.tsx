@@ -7,8 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Shield, UserPlus, ArrowLeft, User, Mail, KeyRound, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useSuperAdminAuth } from '@/contexts/SuperAdminAuthContext';
-import { supabase } from '@/integrations/supabase/client';
-import { assignUserRole } from '@/lib/assignUserRole';
+import { createUserAsSuperAdmin } from '@/lib/createUserAsSuperAdmin';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -56,42 +55,9 @@ const UserCreationPortal = () => {
     try {
       setIsLoading(true);
 
-      // Create the user in Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: data.email,
-        password: data.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/`,
-          data: {
-            name: `${data.firstName} ${data.lastName}`,
-            first_name: data.firstName,
-            last_name: data.lastName,
-            role: data.role
-          }
-        }
-      });
-
-      if (authError) {
-        if (authError.message.includes('User already registered')) {
-          toast.error('A user with this email already exists');
-        } else {
-          toast.error(authError.message);
-        }
-        return;
-      }
-
-      if (authData.user) {
-        // The sign-up creates the profile as a customer; set the chosen role now.
-        try {
-          await assignUserRole(authData.user.id, data.role);
-          toast.success(`User created successfully with role: ${data.role}`);
-          form.reset();
-        } catch (roleError) {
-          console.error('Error setting user role:', roleError);
-          toast.error('User created as a customer, but setting the role failed. Set it under System Users.');
-        }
-      }
-
+      await createUserAsSuperAdmin(data);
+      toast.success(`User created successfully with role: ${data.role}`);
+      form.reset();
     } catch (error: any) {
       console.error('User creation failed:', error);
       toast.error(error.message || 'Failed to create user');
@@ -235,7 +201,7 @@ const UserCreationPortal = () => {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>User Role</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
                           <FormControl>
                             <div className="relative">
                               <Users className="absolute left-3 top-3 h-4 w-4 text-muted-foreground z-10" />

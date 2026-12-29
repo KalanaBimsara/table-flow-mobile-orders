@@ -10,8 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { supabase } from '@/integrations/supabase/client';
-import { assignUserRole } from '@/lib/assignUserRole';
+import { createUserAsSuperAdmin } from '@/lib/createUserAsSuperAdmin';
 import { toast } from 'sonner';
 import { UserPlus, Users } from 'lucide-react';
 
@@ -44,34 +43,13 @@ const UserManagement = () => {
     try {
       setIsLoading(true);
       
-      // Create user via Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      await createUserAsSuperAdmin({
+        firstName: data.firstName,
+        lastName: data.lastName,
         email: data.email,
         password: data.password,
-        options: {
-          data: {
-            first_name: data.firstName,
-            last_name: data.lastName,
-            role: data.role
-          }
-        }
+        role: data.role,
       });
-
-      if (authError) {
-        throw authError;
-      }
-      if (!authData.user) {
-        throw new Error('Failed to create user');
-      }
-
-      // The sign-up creates the profile as a customer; set the chosen role now.
-      try {
-        await assignUserRole(authData.user.id, data.role);
-      } catch (roleError) {
-        console.error('Error setting user role:', roleError);
-        toast.error('User created as a customer, but setting the role failed. Set it under System Users.');
-        return;
-      }
 
       toast.success(`${data.role === 'admin' ? 'Admin' : 'Delivery person'} user created successfully!`);
       form.reset();
