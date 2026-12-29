@@ -4,8 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { supabase } from '@/integrations/supabase/client';
-import { fetchOrderTablesByOrderIds } from '@/lib/fetchOrderTables';
+import { fetchSuperAdminOrderUnits, superAdminOrders } from '@/lib/superAdminOrders';
 import { Filter, Package, Clock, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -39,9 +38,7 @@ const UnitsFilterPanel = () => {
 
     try {
       // Fetch orders within date range
-      let query = supabase
-        .from('orders')
-        .select('id, status')
+      let query = superAdminOrders()
         .gte('created_at', `${startDate}T00:00:00`)
         .lte('created_at', `${endDate}T23:59:59`);
 
@@ -65,16 +62,9 @@ const UnitsFilterPanel = () => {
         return;
       }
 
-      // Get order IDs to fetch order_tables
-      const orderIds = orders.map(o => o.id);
-
-      // Fetch all order_tables for these orders
-      const { data: orderTables, error: tablesError } = await fetchOrderTablesByOrderIds(orderIds);
-
-      if (tablesError) throw tablesError;
-
-      // Sum up all quantities
-      const totalUnits = orderTables?.reduce((sum, table) => sum + (table.quantity || 0), 0) || 0;
+      // Sum the units of every order in the range
+      const unitsByOrder = await fetchSuperAdminOrderUnits(orders.map(o => o.id));
+      const totalUnits = [...unitsByOrder.values()].reduce((sum, units) => sum + units, 0);
 
       setResult({
         totalUnits,

@@ -663,6 +663,10 @@ export type Database = {
     }
     Functions: {
       get_current_user_role: { Args: never; Returns: string }
+      get_order_tracking: {
+        Args: { p_order_form_number: string }
+        Returns: Json
+      }
       super_admin_get_session: {
         Args: { p_session_token: string }
         Returns: {
@@ -675,6 +679,16 @@ export type Database = {
           user_id: string
           username: string
         }[]
+      }
+      super_admin_list_orders: {
+        Args: { p_session_token: string }
+        Returns: Database["public"]["Tables"]["orders"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       super_admin_list_profiles: {
         Args: { p_session_token: string }
@@ -693,6 +707,13 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      super_admin_order_units: {
+        Args: { p_order_ids: string[]; p_session_token: string }
+        Returns: {
+          order_id: string
+          units: number
+        }[]
       }
       super_admin_sign_in: {
         Args: { p_password: string; p_username: string }
