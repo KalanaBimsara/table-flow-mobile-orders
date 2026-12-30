@@ -5,12 +5,14 @@ interface ColumnBase {
   header: string;
   width: number;
   center?: boolean;
+  /** Excel number format, e.g. '#,##0'. */
+  numFmt?: string;
 }
 
 /** A column filled per order item, or per order (merged across that order's item rows). */
-export type OrderSheetColumn<T> = ColumnBase &
+export type OrderSheetColumn<T, L = OrderItemLine> = ColumnBase &
   (
-    | { item: keyof OrderItemLine }
+    | { item: keyof L }
     | { value: (record: T) => string | number | null | undefined }
   );
 
@@ -18,10 +20,10 @@ const GRID_LINE = { style: 'thin', color: { rgb: 'A6A6A6' } };
 const BORDER = { top: GRID_LINE, bottom: GRID_LINE, left: GRID_LINE, right: GRID_LINE };
 
 /** Builds a bordered worksheet with one row per order item and order-level cells merged. */
-export function buildOrderItemsSheet<T>(
+export function buildOrderItemsSheet<T, L extends { [K in keyof L]: string | number | null } = OrderItemLine>(
   records: T[],
-  columns: OrderSheetColumn<T>[],
-  linesFor: (record: T) => OrderItemLine[]
+  columns: OrderSheetColumn<T, L>[],
+  linesFor: (record: T) => L[]
 ): XLSX.WorkSheet {
   const rows: (string | number)[][] = [columns.map(c => c.header)];
   const merges: XLSX.Range[] = [];
@@ -53,7 +55,9 @@ export function buildOrderItemsSheet<T>(
   rows.forEach((_, r) => {
     columns.forEach((column, c) => {
       const isHeader = r === 0;
-      worksheet[XLSX.utils.encode_cell({ r, c })].s = {
+      const cell = worksheet[XLSX.utils.encode_cell({ r, c })];
+      if (column.numFmt && cell.t === 'n') cell.z = column.numFmt;
+      cell.s = {
         border: BORDER,
         alignment: {
           vertical: 'center',

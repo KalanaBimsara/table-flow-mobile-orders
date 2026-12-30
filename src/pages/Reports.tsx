@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, CalendarRange, Download, Factory, Loader2, RefreshCw, X } from 'lucide-react';
+import { BarChart3, CalendarRange, Download, Factory, FileSpreadsheet, Loader2, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
 } from '@/lib/orderReports';
 import { fetchReportData, ReportRawData } from '@/lib/reportData';
 import { exportReportPdf } from '@/components/reports/exportReportPdf';
+import { exportOrdersExcel } from '@/lib/exportOrdersExcel';
 import {
   collapseBySize, fmt1, formatRs, formatRsShort, PERIOD_NAMES, statusLabel,
 } from '@/components/reports/reportLabels';
@@ -151,6 +152,7 @@ const Reports: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [loadedAt, setLoadedAt] = useState<number>(Date.now());
   const [granularity, setGranularity] = useState<Granularity>('day');
   const [range, setRange] = useState<Record<Granularity, string>>(DEFAULT_RANGE);
@@ -260,6 +262,21 @@ const Reports: React.FC = () => {
     { key: 'unitsDispatched', label: 'Units dispatched', color: theme.series[1] },
   ];
 
+  const handleExcelExport = async () => {
+    if (!model || !win) return;
+    setExportingExcel(true);
+    try {
+      const count = await exportOrdersExcel(win, loadedAt, model.orders);
+      if (count === 0) toast.error('No orders were entered in this range');
+      else toast.success(`${count} order(s) exported to Excel`);
+    } catch (e) {
+      console.error('Excel export failed:', e);
+      toast.error('Could not create the Excel file');
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   const handleExport = async () => {
     if (!model || !analysis || !backlogAll || !win) return;
     setExporting(true);
@@ -302,10 +319,14 @@ const Reports: React.FC = () => {
             A day runs from 5:00 PM to 5:00 PM (Sri Lanka time). Orders after 5:00 PM count for the next day.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={refreshing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExcelExport} disabled={loading || exportingExcel}>
+            {exportingExcel ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4" />}
+            Download Excel
           </Button>
           <Button size="sm" onClick={handleExport} disabled={loading || exporting}>
             {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -364,7 +385,7 @@ const Reports: React.FC = () => {
 
           {mode === 'custom' && (
             <div className="space-y-3 rounded-md bg-muted/40 p-3">
-              <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
                 <div className="space-y-1">
                   <Label htmlFor="report-from" className="text-xs">From (Sri Lanka time)</Label>
                   <Input id="report-from" type="datetime-local" value={fromInput} onChange={(e) => setFromInput(e.target.value)} />
@@ -561,7 +582,7 @@ const Reports: React.FC = () => {
         <CardContent className="space-y-6">
           {!a ? <Skeleton className="h-[240px] w-full" /> : a.salesPeople.length === 0 ? <Empty /> : (
             <>
-              <div className="grid gap-6 md:grid-cols-2">
+              <div className="grid gap-6 lg:grid-cols-2">
                 <ShareDonut
                   title="Share of orders"
                   sub="How many orders each sales person entered."
@@ -972,7 +993,7 @@ const ShareDonut = ({
             valueLabel={valueLabel}
           />
         </div>
-        <ol className="w-full space-y-1.5 text-sm">
+        <ol className="w-full min-w-0 space-y-1.5 text-sm">
           {ranked.map((s) => (
             <li key={s.name} className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2">
